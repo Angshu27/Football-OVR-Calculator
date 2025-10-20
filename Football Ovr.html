@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Football Overall Calculator</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--muted:#9aa4b2;--accent:#7c3aed;--accent2:#06b6d4}
+    *{box-sizing:border-box;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{margin:0;background:linear-gradient(180deg,#071021 0%, #071425 60%);color:#e6eef6;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:32px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border:1px solid rgba(255,255,255,0.04);width:100%;max-width:940px;border-radius:14px;padding:20px;box-shadow:0 6px 30px rgba(2,6,23,0.6)}
+    h1{font-size:20px;margin:0 0 8px}
+    p.lead{color:var(--muted);margin:0 0 18px}
+
+    .row{display:flex;gap:14px}
+    .col{flex:1}
+
+    label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+    select,input[type=number]{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:#071425;color:inherit}
+
+    .attributes{margin-top:14px;display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+    .attr{background:rgba(255,255,255,0.02);padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.02)}
+    .attr .title{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+    input[type=range]{width:100%}
+    .calc{margin-top:16px;display:flex;gap:12px;align-items:center}
+    button{background:linear-gradient(90deg,var(--accent),var(--accent2));border:none;padding:10px 14px;border-radius:10px;color:white;font-weight:600;cursor:pointer}
+    .result{background:rgba(255,255,255,0.02);padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.02);margin-left:auto;min-width:120px;text-align:center}
+    .result .num{font-size:28px;font-weight:700}
+    .breakdown{margin-top:14px;background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent);padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.02)}
+    pre{white-space:pre-wrap;margin:0;color:var(--muted);font-size:13px}
+    .footer{margin-top:12px;color:var(--muted);font-size:13px}
+
+    @media (max-width:720px){.attributes{grid-template-columns:1fr}.row{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Football Overall Calculator</h1>
+    <p class="lead">Pick position → set attributes (0–99). This uses community reverse-engineered weights to estimate the in-game OVR.</p>
+
+    <div class="row">
+      <div class="col">
+        <label for="position">Position</label>
+        <select id="position">
+          <option value="ST">ST — Striker</option>
+          <option value="CF">CF — Centre Forward</option>
+          <option value="LW">LW — Left Winger</option>
+          <option value="RW">RW — Right Winger</option>
+          <option value="CAM">CAM — Attacking Mid</option>
+          <option value="CM">CM — Central Mid</option>
+          <option value="CDM">CDM — Defensive Mid</option>
+          <option value="LB">LB — Left Back</option>
+          <option value="LWB">LWB — Left Wing Back</option>
+          <option value="RB">RB — Right Back</option>
+          <option value="RWB">RWB — Right Wing Back</option>
+          <option value="CB">CB — Centre Back</option>
+          <option value="GK">GK — Goalkeeper</option>
+        </select>
+      </div>
+      <div class="col">
+        <label for="overall-style">Input style</label>
+        <select id="input-style">
+          <option value="sliders">Sliders (fast)</option>
+          <option value="numbers">Numbers (precise)</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="attributes-wrap" class="attributes" style="margin-top:18px"></div>
+
+    <div class="calc">
+      <button id="calcBtn">Calculate OVR</button>
+      <div class="result">
+        <div class="label">Estimated OVR</div>
+        <div id="ovr" class="num">—</div>
+        <div id="ovr-sub" style="font-size:12px;color:var(--muted)"></div>
+      </div>
+    </div>
+
+    <div class="breakdown" id="breakdown" style="display:none;margin-top:12px">
+      <strong>Breakdown</strong>
+      <pre id="breaktext"></pre>
+    </div>
+
+    <div class="footer">Weights are normalized and rounded; result is an estimate, not the official EA formula.</div>
+  </div>
+
+  <script>
+    const WEIGHTS = {
+      ST: {Pace:0.25, Shooting:0.45, Passing:0.05, Dribbling:0.20, Defending:0.02, Physical:0.03},
+      CF: {Pace:0.20, Shooting:0.40, Passing:0.10, Dribbling:0.20, Defending:0.05, Physical:0.05},
+      LW: {Pace:0.30, Shooting:0.25, Passing:0.10, Dribbling:0.25, Defending:0.03, Physical:0.07},
+      RW: {Pace:0.30, Shooting:0.25, Passing:0.10, Dribbling:0.25, Defending:0.03, Physical:0.07},
+      CAM:{Pace:0.15, Shooting:0.20, Passing:0.25, Dribbling:0.25, Defending:0.07, Physical:0.08},
+      CM: {Pace:0.12, Shooting:0.12, Passing:0.32, Dribbling:0.20, Defending:0.12, Physical:0.12},
+      CDM:{Pace:0.10, Shooting:0.05, Passing:0.30, Dribbling:0.08, Defending:0.30, Physical:0.17},
+      LB: {Pace:0.27, Shooting:0.03, Passing:0.20, Dribbling:0.18, Defending:0.22, Physical:0.10},
+      LWB:{Pace:0.30, Shooting:0.05, Passing:0.20, Dribbling:0.22, Defending:0.18, Physical:0.05},
+      RB: {Pace:0.27, Shooting:0.03, Passing:0.20, Dribbling:0.18, Defending:0.22, Physical:0.10},
+      RWB:{Pace:0.30, Shooting:0.05, Passing:0.20, Dribbling:0.22, Defending:0.18, Physical:0.05},
+      CB: {Pace:0.15, Shooting:0.01, Passing:0.12, Dribbling:0.04, Defending:0.50, Physical:0.18},
+      GK: {Diving:0.22, Handling:0.20, Kicking:0.18, Reflexes:0.25, Positioning:0.15}
+    };
+
+    const COMMON_ATTRS = ['Pace','Shooting','Passing','Dribbling','Defending','Physical'];
+
+    const posSelect = document.getElementById('position');
+    const wrap = document.getElementById('attributes-wrap');
+    const styleSel = document.getElementById('input-style');
+
+    function buildInputsFor(pos){
+      wrap.innerHTML='';
+      const weights = WEIGHTS[pos];
+      const attrs = Object.keys(weights);
+      attrs.forEach(a=>{
+        const el = document.createElement('div');el.className='attr';
+        el.innerHTML = `
+          <div class="title"><div style="font-weight:600">${a}</div><div id="val-${a}">50</div></div>
+          <div class="control">`+
+          (styleSel.value==='sliders' ? `
+            <input type="range" min="1" max="99" value="50" id="inp-${a}" data-attr="${a}">
+          ` : `
+            <input type="number" min="1" max="99" value="50" id="inp-${a}" data-attr="${a}">
+          `) + `
+          </div>`;
+        wrap.appendChild(el);
+      });
+
+      attrs.forEach(a=>{
+        const inp = document.getElementById('inp-'+a);
+        const val = document.getElementById('val-'+a);
+        inp.addEventListener('input',()=>{ val.textContent = inp.value; });
+      });
+    }
+
+    posSelect.addEventListener('change',()=> buildInputsFor(posSelect.value));
+    styleSel.addEventListener('change',()=> buildInputsFor(posSelect.value));
+
+    buildInputsFor(posSelect.value);
+
+    document.getElementById('calcBtn').addEventListener('click',()=>{
+      const pos = posSelect.value;
+      const weights = WEIGHTS[pos];
+      const attrs = Object.keys(weights);
+      let sum = 0; let breakdown = [];
+      attrs.forEach(a=>{
+        const v = Number(document.getElementById('inp-'+a).value || 0);
+        const w = weights[a] || 0;
+        const contrib = v * w;
+        breakdown.push({attr:a,value:v,weight:w,contrib:contrib});
+        sum += contrib;
+      });
+
+      const ovrValue = Math.round(sum);
+      document.getElementById('ovr').textContent = ovrValue;
+      document.getElementById('ovr-sub').textContent = `(${sum.toFixed(2)} raw)`;
+
+      const lines = breakdown.map(b=>{
+        const pct = (b.weight*100).toFixed(1)+'%';
+        return `${b.attr.padEnd(12)} value:${String(b.value).padEnd(3)}  weight:${pct.padEnd(6)}  contribution:${(b.contrib).toFixed(2)}`;
+      });
+      document.getElementById('breaktext').textContent = lines.join('\n') + '\n\nNote: This is an estimate based on community weights. EA uses more sub-attribute weights inside each category.';
+      document.getElementById('breakdown').style.display='block';
+    });
+
+    window.addEventListener('keydown', (e)=>{
+      if(e.key==='Enter') document.getElementById('calcBtn').click();
+    });
+
+  </script>
+</body>
+</html>
